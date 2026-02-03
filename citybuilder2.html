@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Alexandria: Echoes of Empire - Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            background-color: #0a0a1a;
+            color: #e0e0e0;
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden;
+            transition: background 3s ease;
+        }
+        h1, h2 { font-family: 'Playfair Display', serif; color: #d4af37; }
+        
+        /* Game Grid */
+        #game-viewport {
+            width: 100vw;
+            height: 70vh;
+            overflow: auto;
+            cursor: grab;
+            background: #111122;
+            border-bottom: 4px solid #d4af37;
+        }
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(20, 60px);
+            grid-template-rows: repeat(20, 60px);
+            gap: 2px;
+            padding: 20px;
+        }
+        .cell {
+            width: 60px;
+            height: 60px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(212, 175, 55, 0.1);
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+        }
+        .cell:hover { background: rgba(212, 175, 55, 0.2); }
+        .cell.occupied { background: rgba(212, 175, 55, 0.4); border-color: #d4af37; }
+
+        /* Weather Effects */
+        #weather-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+        }
+        .fog { background: rgba(255,255,255,0.1); backdrop-filter: blur(2px); }
+        .night { background: rgba(0,0,20,0.4); }
+    </style>
+</head>
+<body>
+
+    <div class="fixed top-0 left-0 right-0 p-4 bg-black/60 backdrop-blur-md flex justify-between items-center z-50 border-b border-gold/30">
+        <div>
+            <h1 class="text-2xl font-bold">Alexandria: Echoes of Empire</h1>
+            <p id="weather-text" class="text-xs text-blue-300 italic">Clear February Sky</p>
+        </div>
+        <div class="flex gap-8 text-lg">
+            <div class="flex items-center gap-2">🪙 Gold: <span id="gold-val" class="text-yellow-400 font-bold">1000</span></div>
+            <div class="flex items-center gap-2">🏛️ Prestige: <span id="prestige-val" class="text-purple-400 font-bold">0</span></div>
+        </div>
+    </div>
+
+    <div id="weather-overlay"></div>
+
+    <div id="game-viewport" class="mt-20">
+        <div class="grid-container" id="grid"></div>
+    </div>
+
+    <div class="p-6 bg-slate-900 h-[30vh] flex flex-col items-center">
+        <h2 class="text-xl mb-4">Construction Menu</h2>
+        <div class="flex gap-4">
+            <button onclick="selectBuilding('tavern')" class="build-btn p-4 border border-gold/50 rounded hover:bg-gold/20 text-center">
+                <div class="text-2xl">🍺</div>
+                <div class="text-xs font-bold mt-1">John Wise Tavern</div>
+                <div class="text-[10px] text-yellow-500">Cost: 200</div>
+            </button>
+            <button onclick="selectBuilding('factory')" class="build-btn p-4 border border-gold/50 rounded hover:bg-gold/20 text-center">
+                <div class="text-2xl">⚙️</div>
+                <div class="text-xs font-bold mt-1">Art Dominion Factory</div>
+                <div class="text-[10px] text-yellow-500">Cost: 500</div>
+            </button>
+            <button onclick="selectBuilding('fort')" class="build-btn p-4 border border-gold/50 rounded hover:bg-gold/20 text-center">
+                <div class="text-2xl">🏰</div>
+                <div class="text-xs font-bold mt-1">Fort Hill</div>
+                <div class="text-[10px] text-yellow-500">Cost: 800</div>
+            </button>
+        </div>
+        <p id="status-msg" class="mt-4 text-red-400 font-semibold h-4"></p>
+    </div>
+
+    <script>
+        // Game State
+        let gold = 1000;
+        let prestige = 0;
+        let selectedBuilding = null;
+        const buildings = {
+            tavern: { name: "John Wise Tavern", icon: "🍺", cost: 200, income: 10, prestige: 5 },
+            factory: { name: "Art Dominion Factory", icon: "⚙️", cost: 500, income: 30, prestige: 10 },
+            fort: { name: "Fort Hill", icon: "🏰", cost: 800, income: 0, prestige: 50 }
+        };
+
+        // Initialize Grid
+        const grid = document.getElementById('grid');
+        for (let i = 0; i < 400; i++) {
+            const cell = document.createElement('div');
+            cell.className = 'cell';
+            cell.dataset.index = i;
+            cell.onclick = () => placeBuilding(cell);
+            grid.appendChild(cell);
+        }
+
+        function selectBuilding(type) {
+            selectedBuilding = buildings[type];
+            document.getElementById('status-msg').innerText = `Constructing: ${selectedBuilding.name}`;
+        }
+
+        function placeBuilding(cell) {
+            if (!selectedBuilding) {
+                document.getElementById('status-msg').innerText = "Select a building first!";
+                return;
+            }
+            if (cell.classList.contains('occupied')) {
+                document.getElementById('status-msg').innerText = "Slot already occupied!";
+                return;
+            }
+            if (gold < selectedBuilding.cost) {
+                document.getElementById('status-msg').innerText = "Insufficient gold!";
+                return;
+            }
+
+            // Deduct Gold
+            gold -= selectedBuilding.cost;
+            prestige += selectedBuilding.prestige;
+            
+            // Update UI
+            cell.classList.add('occupied');
+            cell.innerText = selectedBuilding.icon;
+            cell.dataset.income = selectedBuilding.income;
+            updateStats();
+            document.getElementById('status-msg').innerText = `Built ${selectedBuilding.name}!`;
+        }
+
+        function updateStats() {
+            document.getElementById('gold-val').innerText = gold;
+            document.getElementById('prestige-val').innerText = prestige;
+        }
+
+        // Game Loop: Generate Income
+        setInterval(() => {
+            const occupiedCells = document.querySelectorAll('.cell.occupied');
+            occupiedCells.forEach(cell => {
+                gold += parseInt(cell.dataset.income || 0);
+            });
+            updateStats();
+        }, 3000);
+
+        // Weather/Time Cycle Implementation (Echoes of Empire Concept)
+        let timeStep = 0;
+        const weatherOverlay = document.getElementById('weather-overlay');
+        const weatherText = document.getElementById('weather-text');
+
+        setInterval(() => {
+            timeStep = (timeStep + 1) % 3;
+            if (timeStep === 0) {
+                weatherOverlay.className = '';
+                weatherText.innerText = "Crisp, cold February sky";
+                weatherText.className = "text-xs text-blue-300 italic";
+            } else if (timeStep === 1) {
+                weatherOverlay.className = 'fog';
+                weatherText.innerText = "Atmospheric Patchy Fog";
+                weatherText.className = "text-xs text-gray-400 italic";
+            } else {
+                weatherOverlay.className = 'night';
+                weatherText.innerText = "Evening: Light Snowfall";
+                weatherText.className = "text-xs text-white italic font-bold";
+            }
+        }, 20000); // Transitions every 20 seconds
+    </script>
+</body>
+</html>
